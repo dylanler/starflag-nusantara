@@ -144,7 +144,10 @@ function embroidery() {
   return map
 }
 
-export function makeSky(scene:T.Scene) {
+export function makeSky(
+  scene:T.Scene,
+  moodUniforms?:{uNebulaGain:{value:number},uVoidDepth:{value:number},uNebulaTint:{value:T.Color}},
+) {
   const sky=texture('angkasa')
   sky.anisotropy=1
   sky.wrapS=T.MirroredRepeatWrapping
@@ -152,7 +155,10 @@ export function makeSky(scene:T.Scene) {
   const elapsed={value:0}
   const uniforms={
     sky:{value:sky}, stitching:{value:embroidery()}, elapsed,
-    sunlight:{value:new V()},proj:{value:new T.Matrix4()}, orientation:{value:new T.Matrix4()}
+    sunlight:{value:new V()},proj:{value:new T.Matrix4()}, orientation:{value:new T.Matrix4()},
+    uNebulaGain: moodUniforms?.uNebulaGain ?? { value: 0.84 },
+    uVoidDepth: moodUniforms?.uVoidDepth ?? { value: 1.18 },
+    uNebulaTint: moodUniforms?.uNebulaTint ?? { value: new T.Color(0.46, 0.16, 0.64) },
   }
   quad(scene,new T.ShaderMaterial({uniforms,vertexShader:skyVertex,fragmentShader:nebula}),-1000)
 

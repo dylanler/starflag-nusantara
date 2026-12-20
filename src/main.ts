@@ -2,7 +2,6 @@ import { Chase } from './chase'
 import { capital } from './city'
 import { makeOutposts, type Flag } from './outposts'
 import { icon, makeHUD } from './hud'
-import { Orchestra } from './audio'
 import { damp, clamp, TAU, V } from './common'
 import * as T from 'three'
 import { flightDust } from './dust'
@@ -10,22 +9,32 @@ import { buildShip } from './ship'
 import { makeSky } from './sky'
 import { planet } from './planet'
 import { flightRenderer } from './render'
+import { CosmicAtmosphere } from './studio/atmosphere'
+import { StarflagEasterEggs } from './studio/easterEggs'
+import { buildOrbitalMyvi } from './studio/cameos'
+import { StarflagSoundscape } from './studio/soundscape'
+import { StarflagPerfGovernor } from './studio/perfGovernor'
+import { installStarflagStudioHud } from './studio/studioHud'
 
 const canvas=document.querySelector<HTMLCanvasElement>('#space')!
 const scene=new T.Scene()
-const renderer=flightRenderer(canvas,scene)
+const atmosphere=new CosmicAtmosphere()
+const renderer=flightRenderer(canvas,scene,atmosphere.uniforms.uBloomGain)
 const camera=new T.PerspectiveCamera(54,innerWidth/innerHeight,.4,18500)
-const sky=makeSky(scene)
+const sky=makeSky(scene,atmosphere.uniforms)
 const dust=flightDust(scene)
 const craft=buildShip()
 scene.add(craft.ship)
+const myvi=buildOrbitalMyvi(scene)
 const worlds=makeOutposts(scene)
 const horizon=new T.Group()
 scene.add(horizon)
 horizon.position.set(-1.01,-1.39,-1).multiplyScalar(2650)
 const tickHorizon=planet(horizon,2650*1.21,2)
 const tickCapital=capital(horizon,2650*1.21)
-const audio=new Orchestra()
+const audio=new StarflagSoundscape()
+const eggs=new StarflagEasterEggs()
+const perf=new StarflagPerfGovernor()
 const ui=makeHUD()
 const {get,hud,panel,dialog}=ui
 const saved='nusantara2157:flags'
@@ -62,14 +71,56 @@ const offset=new V()
 const shipPos=new V()
 const normal=new V()
 const projection=new V()
+const arriveOffset=new V()
+const camRight=new V()
+const toObj=new V()
 const markerDists=ui.markers.map(el=>el.querySelector('small')!)
+let renderScale=1
+let wasBoosting=false
+
+function spatialPan(target:T.Vector3){
+  camRight.set(1,0,0).applyQuaternion(camera.quaternion)
+  toObj.copy(target).sub(camera.position)
+  const len=toObj.length()
+  if(len<1e-4)return 0
+  return clamp(toObj.dot(camRight)/len,-1,1)
+}
+
+const studioHud=installStarflagStudioHud({
+  atmosphere,
+  eggs,
+  getVolume:()=>audio.getVolume(),
+  setVolume:v=>audio.setVolume(v),
+  onMoodChange:()=>{
+    audio.playMoodShift()
+    ui.toast('Mood · '+atmosphere.getPreset().name)
+  },
+  onUiTick:()=>audio.playUiTick(),
+  onToggleClean:()=>display(),
+})
+
+eggs.onUnlock((egg,isNew)=>{
+  if(egg.id==='space_myvi'){
+    myvi.flash()
+    audio.playMyviHorn(spatialPan(myvi.position))
+  } else {
+    audio.playEasterEggChime()
+  }
+  if(egg.id==='keris_overdrive')atmosphere.triggerOverdrive()
+  ui.toast((isNew?'Nusantara Secret':'Signal Awakened')+' · '+egg.title+' ('+eggs.getFoundCount()+'/5)')
+  studioHud.refreshEggs()
+})
 
 function arrive(id:number){
   const w=worlds[id]
   yaw=arrivalAngles[id]??0
   if(w){
     const depth=w.radius*(narrow?5.1:id===3?4.31:3.9)
-    position.copy(w.position).add(new V(-(narrow?.012:.176)*depth,-(narrow?.068:.106)*depth,depth).applyAxisAngle(axis,yaw))
+    arriveOffset.set(-(narrow?.012:.176)*depth,-(narrow?.068:.106)*depth,depth).applyAxisAngle(axis,yaw)
+    position.copy(w.position).add(arriveOffset)
+    if(id===1)eggs.unlock('kopi_nine')
+    if(id===3)eggs.unlock('merdeka_salute')
+    if(id===4)eggs.unlock('wau_harmonic')
   }else position.set(0,0,0)
   at=id
   selected=Math.max(0,id)
@@ -91,7 +142,7 @@ function resize(){
   }
   if(at>=0&&Math.hypot(speed,vertical)<1)arrive(at)
   camera.updateProjectionMatrix()
-  renderer.resize(innerWidth,innerHeight)
+  renderer.resize(innerWidth,innerHeight,renderScale)
 }
 addEventListener('resize',resize)
 resize()
@@ -118,6 +169,7 @@ function plant(flag:Flag) {
   panel()
   ui.state(at,flags)
   audio.celebrate()
+  eggs.unlock('merdeka_salute')
   ui.toast(Object.keys(flags).length===5?'Expedition complete! All 5 flags planted.':(flag==='jalur'?'Jalur Gemilang':'Wau Bulan')+' planted · '+worlds[at].info.name)
 }
 function showMap(){
@@ -180,6 +232,23 @@ for(const w of worlds){
 const controlCodes=['KeyW','KeyS','KeyA','KeyD','KeyE','KeyQ','ShiftLeft','ShiftRight','ArrowUp','ArrowDown','ArrowRight','ArrowLeft']
 addEventListener('keydown',e=>{
   if(jump||e.metaKey||e.ctrlKey||e.altKey)return
+  const t=e.target
+  const inField=t instanceof HTMLInputElement||t instanceof HTMLTextAreaElement||t instanceof HTMLSelectElement
+  if(!e.repeat&&e.code==='F2'){e.preventDefault();studioHud.toggle();return}
+  if(inField){
+    if(e.code==='Escape'&&studioHud.isOpen())studioHud.toggle()
+    return
+  }
+  if(!e.repeat){
+    eggs.handleKey(e.code)
+    if(e.code==='KeyB'){
+      const d=craft.ship.position.distanceTo(myvi.position)
+      myvi.flash()
+      audio.playMyviHorn(spatialPan(myvi.position))
+      if(d<220)eggs.unlock('space_myvi')
+      else ui.toast('High-beams flashed · Fly closer to intercept the Myvi 2157!')
+    }
+  }
   if(e.code==='KeyM'&&!e.repeat){showMap();return}
   if(dialog.open)return
   if(controlCodes.includes(e.code)){
@@ -189,7 +258,8 @@ addEventListener('keydown',e=>{
   }
   if(e.repeat)return
   if(e.code==='Escape'){
-    if(clean)display()
+    if(studioHud.isOpen())studioHud.toggle()
+    else if(clean)display()
     else {chase.center()}
   }
   if(e.code==='Space'){e.preventDefault();primary()}
@@ -198,12 +268,18 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyT'){
     e.preventDefault()
     selected=(selected+1)%worlds.length
+    audio.playBeaconPing(spatialPan(worlds[selected].position),camera.position.distanceTo(worlds[selected].position))
     ui.toast('Warp target · '+worlds[selected].info.name)
     if(at>=0)showMap()
   }
 })
 addEventListener('keyup',e=>keys.delete(e.code))
 addEventListener('blur',()=>{keys.clear();drag=undefined})
+document.addEventListener('visibilitychange',()=>{
+  keys.clear()
+  drag=undefined
+  audio.setHidden(document.hidden)
+})
 for(const el of hud.querySelectorAll<HTMLButtonElement>('[data-key]')){
   el.onpointerdown=e=>{
     el.setPointerCapture(e.pointerId)
@@ -283,11 +359,12 @@ function fly(dt:number) {
   const thrust=pushing||held('KeyW','ArrowUp')-held('KeyS','ArrowDown')
   const lift=held('KeyE')-held('KeyQ')
   if(keys.size&&!drag&&(chase.targetX||chase.targetY))chase.center()
-  steer=damp(steer,turning,7.8,dt)
-  yaw-=steer*dt*.92
-  boost=damp(boost,pushing,5.2,dt)
-  speed=damp(speed,thrust*(112+boost*265),4.5,dt)
-  vertical=damp(vertical,lift*84,4,dt)
+  const feel=atmosphere.feelScale
+  steer=damp(steer,turning,7.8*feel,dt)
+  yaw-=steer*dt*.92*feel
+  boost=damp(boost,pushing,5.2*feel,dt)
+  speed=damp(speed,thrust*(112+boost*265)*feel,4.5*feel,dt)
+  vertical=damp(vertical,lift*84*feel,4*feel,dt)
   forward.set(-Math.sin(yaw),0,-Math.cos(yaw))
   position.addScaledVector(forward,speed*dt)
   position.y+=vertical*dt
@@ -342,9 +419,12 @@ function fly(dt:number) {
 
 let last=performance.now(),elapsed=0
 function animate(ms:number) {
-  const dt=clamp((ms-last)/1000,0,.12)
+  const rawDt=Math.max(0,(ms-last)/1000)
+  // Clamped dt <= 0.05 prevents physics spikes on tab switches
+  const dt=clamp(rawDt,0,.05)
   last=ms
   elapsed+=dt
+  atmosphere.update(dt,renderer.renderer,renderer.lights)
   let intensity=0
   if(jump){
     const phase=clamp((ms-jump.start)/2470,0,1)
@@ -359,14 +439,20 @@ function animate(ms:number) {
       get('jump').hidden=true
     }
   }else if(!dialog.open){
-    const steps=Math.ceil(dt*90)
+    const steps=Math.max(1,Math.ceil(dt*90))
     for(let i=0;i<steps;i++)fly(dt/steps)
   }
+
+  const boostingNow=boost>.52
+  if(boostingNow&&!wasBoosting)audio.playBoostEngage()
+  wasBoosting=boostingNow
 
   const parked=at>=0&&Math.hypot(speed,vertical)<2&&!keys.size
   const bearing=chase.follow(camera,craft.ship,position,yaw,speed,steer,vertical,boost,intensity,elapsed,dt,parked)
   const power=Math.max(boost,intensity,.36*Math.abs(speed)/112)
-  craft.fire(elapsed,Math.min(1,power),steer)
+  craft.fire(elapsed,Math.min(1,power),steer,atmosphere.overdrive)
+  myvi.tick(elapsed,dt)
+  if(!eggs.has('space_myvi')&&Math.hypot(speed,vertical)>5&&craft.ship.position.distanceTo(myvi.position)<44)eggs.unlock('space_myvi')
   audio.flight(speed,boost,vertical,parked||dialog.open)
   sky(camera,elapsed,intensity)
   dust(camera,dt,speed,boost,parked)
@@ -375,6 +461,12 @@ function animate(ms:number) {
   tickCapital(elapsed)
   // Dialog backdrops hold a static frame so the GPU can idle while reading.
   if(!dialog.open)renderer.draw(camera,craft.ship.position)
+  const nextScale=perf.tick(ms,rawDt,renderer.renderer,renderer.lastDrawCalls,renderer.lastTriangles,eggs.getFoundCount(),atmosphere.currentMood,renderer.isSoftware)
+  if(nextScale!==null){
+    renderScale=nextScale
+    renderer.resize(innerWidth,innerHeight,renderScale)
+  }
+  studioHud.updatePerf(perf.getSnapshot())
   if(!clean&&!jump) {
     showMarkers()
     const km=Math.round((parked?0:1280)+Math.hypot(speed,vertical)*18)

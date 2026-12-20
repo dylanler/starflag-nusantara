@@ -46,6 +46,8 @@ function shopfront(){
       }
     }
   })
+  map.anisotropy=8
+  map.generateMipmaps=true
   return new T.MeshBasicMaterial({map,color:new T.Color(2.6,2.5,2)})
 }
 

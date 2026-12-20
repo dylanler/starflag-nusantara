@@ -5,9 +5,9 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { alloy,project } from './surface'
 import plume from './shaders/plume.glsl?raw'
 
-const ivory=alloy('#fff9eb',.34,.4,true),silver=alloy('#aab9ce',.81,.38)
-const crimson=alloy('#e71426',.33,.31,true), blue=alloy('#142651',.46,.38,true)
-const carbon=alloy('#151b31',.57,.52,true), gold=alloy('#ffac38',.82,.32)
+const ivory=alloy('#f2eadb',.42,.34,true),silver=alloy('#aab9ce',.84,.32)
+const crimson=alloy('#dd1629',.38,.29,true), blue=alloy('#132450',.50,.35,true)
+const carbon=alloy('#141a30',.60,.48,true), gold=alloy('#ffb03a',.88,.26)
 const glass=new T.MeshPhysicalMaterial({
   color:'#082751',metalness:.52,roughness:.10,clearcoat:1,clearcoatRoughness:.07,
   iridescence:.38,iridescenceIOR:1.41,envMapIntensity:1.85
@@ -42,8 +42,9 @@ export function jalur(c:CanvasRenderingContext2D,x:number,y:number,w:number,h:nu
   c.restore()
 }
 
-const livery=new T.MeshStandardMaterial({
-  metalness:.54,roughness:.37,roughnessMap:gold.roughnessMap,bumpMap:gold.bumpMap,bumpScale:.012,
+const livery=new T.MeshPhysicalMaterial({
+  metalness:.66,roughness:.27,clearcoat:.46,clearcoatRoughness:.22,
+  roughnessMap:gold.roughnessMap,bumpMap:gold.bumpMap,bumpScale:.016,
   map:paint(1024,512,c=>{
     c.fillStyle='#0d204b'
     c.fillRect(0,0,1024,512)
@@ -361,11 +362,14 @@ export function buildShip(){
   }
   batch(frame)
   ship.add(frame)
-  return {ship,fire(time:number,power:number,bank:number) {
+  const overdriveHalo=light(ship,'#ffbe3b',10.5,0,.35,1.2,0)
+  return {ship,fire(time:number,power:number,bank:number,overdrive=0) {
     flaps.forEach((flap,i)=>flap.rotation.x=bank*(i===0?.34:-.34)+.06*power)
     lightUniforms.elapsed.value=time
-    lightUniforms.power.value=power
-    for(const jet of jets)jet.scale.z=1+1.3*power
-    for(const f of flames)f.scale.setScalar(4+.18*Math.sin(time*31)+power*1.7)
+    lightUniforms.power.value=Math.min(1.4,power+overdrive*.45)
+    for(const jet of jets)jet.scale.z=1+1.3*power+overdrive*.55
+    for(const f of flames)f.scale.setScalar(4+.18*Math.sin(time*31)+power*1.7+overdrive*.9)
+    overdriveHalo.material.opacity=Math.min(.75,overdrive*.48)
+    overdriveHalo.scale.setScalar(9.5+overdrive*4.5)
   }}
 }

@@ -20,12 +20,13 @@ void main(){
     vec3 detail=texture2D(night,vUv*vec2(4.,5.)).rgb;
     float city=atlas.r*(.28+detail.g)+detail.r*atlas.g*.84;
     float clouds=texture2D(night,vUv+vec2(.00018*elapsed,0.)).b;
-    float twilight=pow(fres,4.);
-    col=vec3(.002,.005,.021)+atlas.g*vec3(.008,.01,.032)+vec3(.025,.018,.037)*clouds;
-    col+=vec3(.155,.029,.016)*twilight*(.4+.6*day);
-    col+=vec3(1.8,.69,.154)*city*(1.-clouds*.78);
-    col+=vec3(1.,.32,.069)*pow(fres,9.)*(.26+.55*day);
-    col+=vec3(2.,.75,.24)*pow(fres,30.);
+    float twilight=pow(fres,3.6);
+    col=vec3(.0015,.004,.018)+atlas.g*vec3(.007,.009,.030)+vec3(.024,.018,.038)*clouds;
+    // Amber-to-cobalt Rayleigh limb hugging Kuala Lumpur spires
+    col+=mix(vec3(.03,.19,.52),vec3(.24,.07,.025),day)*twilight*(.48+.62*day);
+    col+=vec3(1.95,.74,.17)*city*(1.-clouds*.76);
+    col+=vec3(1.15,.39,.095)*pow(fres,8.5)*(.32+.62*day);
+    col+=vec3(2.25,.88,.32)*pow(fres,26.);
   }else{
     float port=texture2D(night,vUv).r;
     vec3 shadow=vec3(.003,.008,.031);
